@@ -35,6 +35,7 @@ import {
 	applyMailboxSignatureHtml,
 	hasMeaningfulHtml,
 	htmlToPlainText,
+	isSignatureOnlyHtml,
 	joinQuotedHtml,
 	splitQuotedHtml,
 	textToHtml,
@@ -270,7 +271,7 @@ export function ComposeForm({
 	useEffect(() => {
 		pendingSave.current = null;
 		const bodyContent = htmlToPlainText(html).trim();
-		const signatureOnly = bodyContent === (selectedMailbox?.signature?.trim() ?? "");
+		const signatureOnly = isSignatureOnlyHtml(html, selectedMailbox?.signature);
 		const hasContent =
 			to.length > 0 || cc.length > 0 || bcc.length > 0 || subject.trim() || quotedHtml || attachments.length > 0 || (bodyContent && !signatureOnly);
 		if (!fromAddr || !hasContent || loadingDraft || reviewInProgressRef.current) return;
