@@ -106,6 +106,13 @@
       "when": 1793280385890,
       "tag": "0014_user_tracking_preferences",
       "breakpoints": true
+    },
+    {
+      "idx": 15,
+      "version": "7",
+      "when": 1793280386890,
+      "tag": "0015_mail_filters_and_tabs",
+      "breakpoints": true
     }
   ]
 }

@@ -1,8 +1,9 @@
 "use client";
 
 import { createElement, useState } from "react";
-import { Ban, FileCode2, Forward, Info, Mail, MailOpen, MoreVertical, Note, Reply, ReplyAll, Star } from "@/components/icons";
+import { Ban, FileCode2, Forward, Info, ListFilter, Mail, MailOpen, MoreVertical, Note, Reply, ReplyAll, Star } from "@/components/icons";
 import { useCompose } from "@/components/compose/compose-context";
+import { FilterDialog } from "@/components/mail-filters/filter-dialog";
 import { MessageSourceDialog } from "@/components/messages/message-source-dialog";
 import { MessageActionMenu, MessageActionMenuItem, MessageActionMenuSeparator } from "@/components/message-actions/action-menu";
 import { getOwnAddressForMessage } from "@/app/(dashboard)/inbox/[messageId]/utils";
@@ -40,6 +41,7 @@ export function ThreadMessageActions({
 	const noteCount = notes?.notes.filter((note) => note.messageId === message.id).length ?? 0;
 	const [starred, setStarred] = useState(message.starred);
 	const [sourceOpen, setSourceOpen] = useState(false);
+	const [filterOpen, setFilterOpen] = useState(false);
 	const [pending, setPending] = useState(false);
 	const [error, setError] = useState<string | null>(null);
 	const canReplyAll = hasAdditionalRecipients(message, ownAddresses);
@@ -249,12 +251,16 @@ export function ThreadMessageActions({
 						{message.direction === "inbound" && mailboxId && (
 							<>
 								<MessageActionMenuSeparator />
+								<MessageActionMenuItem icon={<ListFilter className="h-4 w-4" />} onSelect={() => setFilterOpen(true)}>
+									{t("rules.filterLikeThis")}
+								</MessageActionMenuItem>
 								<MessageActionMenuItem icon={<Ban className="h-4 w-4" />} onSelect={() => void onBlock()}>
 									{t("message.blockContact")}
 								</MessageActionMenuItem>
 							</>
 						)}
 					</MessageActionMenu>
+					{mailboxId && <FilterDialog open={filterOpen} onOpenChange={setFilterOpen} mailboxId={mailboxId} senderAddress={message.fromAddr} />}
 					<MessageSourceDialog messageId={message.id} open={sourceOpen} onOpenChange={setSourceOpen} />
 				</>
 			)}

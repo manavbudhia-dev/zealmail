@@ -61,7 +61,7 @@ export type MessageListVisibility = {
 };
 
 export type BulkMessageToolbarProps = {
-	selectedCount: number;
+	selectedMessages: SelectedMessage[];
 	hasUnreadSelection: boolean;
 	hideSelectedCount?: boolean;
 	onAction: (action: BulkMessageAction, folderId?: string) => void;
@@ -71,7 +71,10 @@ export type BulkMessageToolbarProps = {
 	folder?: MessageFolder;
 };
 
-export type SelectedMessage = Pick<Message, "id" | "read">;
+export type SelectedMessage = Pick<Message, "id" | "read"> & {
+	/** The From address of received mail, to prefill a filter. */
+	senderAddress?: string;
+};
 
 export type MessageListStateControl = {
 	selectedMessages: SelectedMessage[];

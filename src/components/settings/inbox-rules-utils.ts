@@ -19,8 +19,8 @@ export async function createInboxRule(input: InboxRuleInput) {
 		headers: { "Content-Type": "application/json" },
 		body: JSON.stringify(input),
 	});
-	const data = (await response.json()) as { error?: string };
-	if (!response.ok) throw new Error(data.error ?? "Failed to create rule");
+	const data = (await response.json()) as { id: string; error?: unknown };
+	if (!response.ok) throw new Error(typeof data.error === "string" ? data.error : "Failed to create rule");
 	return data;
 }
 
@@ -30,9 +30,8 @@ export async function updateInboxRule(ruleId: string, input: InboxRuleInput) {
 		headers: { "Content-Type": "application/json" },
 		body: JSON.stringify(input),
 	});
-	const data = (await response.json()) as { error?: string };
-	if (!response.ok) throw new Error(data.error ?? "Failed to update rule");
-	return data;
+	const data = (await response.json()) as { error?: unknown };
+	if (!response.ok) throw new Error(typeof data.error === "string" ? data.error : "Failed to update rule");
 }
 
 export async function deleteInboxRule(ruleId: string) {
@@ -45,14 +44,18 @@ export async function deleteInboxRule(ruleId: string) {
 export function getRuleFieldLabel(field: string, t: Translator = defaultTranslator): string {
 	if (field === "content") return t("rules.field.content");
 	if (field === "title") return t("rules.field.title");
+	if (field === "sender") return t("rules.field.sender");
+	if (field === "recipient") return t("rules.field.recipient");
 	return t("rules.field.email");
 }
 
 export function getRuleOperatorLabel(operator: string, t: Translator = defaultTranslator): string {
+	if (operator === "not_contains") return t("rules.operator.notContains");
 	return operator === "exact" ? t("rules.operator.exact") : t("rules.operator.contains");
 }
 
-export function getInboxRuleDestination(rule: Pick<InboxRule, "action" | "folderId">): string {
+export function getInboxRuleDestination(rule: Pick<InboxRule, "action" | "folderId" | "markRead" | "star">): string {
 	if (rule.action === "spam" || rule.action === "trash" || rule.action === "forward") return rule.action;
-	return rule.folderId ? `folder:${rule.folderId}` : "";
+	if (rule.folderId) return `folder:${rule.folderId}`;
+	return rule.markRead || rule.star ? "inbox" : "";
 }

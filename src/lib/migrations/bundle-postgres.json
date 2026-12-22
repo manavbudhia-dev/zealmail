@@ -390,6 +390,15 @@
         "ALTER TABLE \"user_tracking_preferences\" ADD CONSTRAINT \"user_tracking_preferences_user_id_users_id_fk\" FOREIGN KEY (\"user_id\") REFERENCES \"public\".\"users\"(\"id\") ON DELETE cascade ON UPDATE no action;",
         "CREATE UNIQUE INDEX \"user_tracking_preferences_link_code_idx\" ON \"user_tracking_preferences\" USING btree (\"telegram_link_code\");"
       ]
+    },
+    {
+      "name": "0015_mail_filters_and_tabs.sql",
+      "statements": [
+        "CREATE TABLE \"folder_tabs\" (\n\t\"folder_id\" text PRIMARY KEY NOT NULL,\n\t\"created_at\" bigint NOT NULL\n);",
+        "CREATE TABLE \"routing_rule_options\" (\n\t\"rule_id\" text PRIMARY KEY NOT NULL,\n\t\"conditions\" text NOT NULL,\n\t\"mark_read\" boolean DEFAULT false NOT NULL,\n\t\"star\" boolean DEFAULT false NOT NULL\n);",
+        "ALTER TABLE \"folder_tabs\" ADD CONSTRAINT \"folder_tabs_folder_id_folders_id_fk\" FOREIGN KEY (\"folder_id\") REFERENCES \"public\".\"folders\"(\"id\") ON DELETE cascade ON UPDATE no action;",
+        "ALTER TABLE \"routing_rule_options\" ADD CONSTRAINT \"routing_rule_options_rule_id_routing_rules_id_fk\" FOREIGN KEY (\"rule_id\") REFERENCES \"public\".\"routing_rules\"(\"id\") ON DELETE cascade ON UPDATE no action;"
+      ]
     }
   ]
 }

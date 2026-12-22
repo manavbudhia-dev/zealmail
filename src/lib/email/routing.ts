@@ -2,6 +2,8 @@ import { eq, and, asc, desc } from "drizzle-orm";
 import type { AppDatabase } from "@/db";
 import { domains, folders, mailboxAliases, mailboxes, routingRules } from "@/db/schema";
 import { getEmailAddress } from "@/lib/email/address";
+import type { RuleCondition } from "@/lib/email/rule-conditions";
+import { loadMailboxRuleOptions } from "@/lib/email/rule-options";
 import { getMailboxDomainAddresses } from "@/lib/mailboxes/domain-addresses";
 import { normalizeRecipientLocalPart, parseRecipientAddress } from "@/lib/email/recipient-address";
 
@@ -29,12 +31,16 @@ export type RoutingDecision = {
 export type InboxRuleDestination = {
 	status: "received" | "spam" | "trash";
 	folderId: string | null;
+	markRead: boolean;
+	star: boolean;
 };
 
 type RuleRow = typeof routingRules.$inferSelect;
 
 export type RuleMatchInput = {
 	toAddress: string;
+	/** Every recipient, when matching stored mail whose To header lists several. */
+	toAddresses?: string[];
 	fromAddress?: string | null;
 	subject?: string | null;
 	content?: string | null;
@@ -164,7 +170,12 @@ async function findMailboxForward(
 			),
 		)
 		.orderBy(desc(routingRules.priority), asc(routingRules.createdAt));
-	return rules.find((rule) => rule.forwardTo?.trim() && matchesRule(rule, input)) ?? null;
+	if (rules.length === 0) return null;
+	const options = await loadMailboxRuleOptions(db, mailboxId);
+	return rules.find((rule) => {
+		const extra = options.get(rule.id);
+		return rule.forwardTo?.trim() && matchesRule(rule, input) && matchesConditions(extra ? extra.conditions : [], input);
+	}) ?? null;
 }
 
 async function listDomainRules(db: AppDatabase, domainId: string): Promise<RuleRow[]> {
@@ -290,21 +301,31 @@ export async function resolveInboxRuleDestination(
 		)
 		.orderBy(desc(routingRules.priority), asc(routingRules.createdAt));
 
+	const unfiled: InboxRuleDestination = { status: "received", folderId: null, markRead: false, star: false };
+	if (rules.length === 0) return unfiled;
+	const optionsByRule = await loadMailboxRuleOptions(db, input.mailboxId);
+
 	for (const rule of rules) {
 		if (rule.action === "forward") continue;
-		if (!matchesRule(rule, input)) continue;
+		const options = optionsByRule.get(rule.id);
+		if (!matchesRule(rule, input) || !matchesConditions(options ? options.conditions : [], input)) continue;
 
 		if (rule.action === "spam" || rule.action === "trash") {
-			return { status: rule.action, folderId: null };
+			return { ...unfiled, status: rule.action };
 		}
 
-		if (!rule.folderId) continue;
+		const flags = { markRead: options?.markRead ?? false, star: options?.star ?? false };
+		if (!rule.folderId) {
+			// A filter may keep mail in the inbox and only mark or star it.
+			if (flags.markRead || flags.star) return { ...unfiled, ...flags };
+			continue;
+		}
 		const folderId = await getRuleFolderId(db, rule.folderId, input.mailboxId);
 		if (!folderId) continue;
-		return { status: "received", folderId };
+		return { status: "received", folderId, ...flags };
 	}
 
-	return { status: "received", folderId: null };
+	return unfiled;
 }
 
 type MatchableRule = {
@@ -327,6 +348,21 @@ export function matchesRule(rule: MatchableRule, input: RuleMatchInput): boolean
 		const normalizedValue = normalizeRuleComparisonValue(rule.matchField, value);
 		if (!normalizedValue) return false;
 		return compareRuleValue(rule.matchOperator, normalizedValue, normalizedRuleValue, rawValue);
+	});
+}
+
+/** Whether every condition holds. An empty list always does. */
+export function matchesConditions(conditions: RuleCondition[] | null, input: RuleMatchInput): boolean {
+	// Unreadable conditions must not widen a filter to everything its first condition matches.
+	if (!conditions) return false;
+	return conditions.every((condition) => {
+		const matched = matchesRule({
+			pattern: condition.value,
+			matchField: condition.field,
+			matchOperator: condition.operator === "exact" ? "exact" : "contains",
+			matchValue: condition.value,
+		}, input);
+		return condition.operator === "not_contains" ? !matched : matched;
 	});
 }
 
@@ -374,8 +410,9 @@ function getRuleFieldValues(field: string | null | undefined, input: RuleMatchIn
 	if (field === "content") return [input.content];
 	if (field === "title") return [input.subject];
 	if (field === "sender") return [input.fromAddress];
-	if (field === "recipient") return [input.toAddress];
-	return [input.fromAddress, input.toAddress];
+	const recipients = input.toAddresses ?? [input.toAddress];
+	if (field === "recipient") return recipients;
+	return [input.fromAddress, ...recipients];
 }
 
 async function getRuleFolderId(

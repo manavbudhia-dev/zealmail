@@ -1,3 +1,4 @@
+import { MAX_EXTRA_CONDITIONS, RULE_FIELDS, RULE_OPERATORS } from "@/lib/email/rule-conditions";
 import { z } from "zod";
 import { isPublicHttpsUrl, PUBLIC_HTTPS_URL_MESSAGE } from "@/lib/security/public-url";
 import { getEmailAddress, splitEmailAddressList } from "@/lib/email/address";
@@ -318,6 +319,13 @@ export const folderSchema = z.object({
 	mailboxId: z.string().min(1),
 	name: z.string().trim().min(1).max(80),
 	color: z.enum(FOLDER_COLOR_VALUES).default(DEFAULT_FOLDER_COLOR),
+	showAsTab: z.boolean().default(false),
+});
+
+export const updateFolderSchema = z.object({
+	name: z.string().trim().min(1).max(80).optional(),
+	color: z.enum(FOLDER_COLOR_VALUES).optional(),
+	showAsTab: z.boolean().optional(),
 });
 
 export const updateProfileSchema = z.object({
@@ -371,15 +379,24 @@ export const changePasswordSchema = z.object({
 export const routingRuleSchema = z.object({
 	domainId: z.string().optional(),
 	pattern: z.string().trim().min(1).max(200).optional(),
-	matchField: z.enum(["email", "content", "title"]).default("email"),
+	matchField: z.enum(RULE_FIELDS).default("email"),
 	matchOperator: z.enum(["contains", "exact"]).default("contains"),
 	matchValue: z.string().trim().min(1).max(500),
 	action: z.enum(["store", "forward", "reject", "spam", "trash"]).optional(),
 	mailboxId: z.string().min(1),
 	folderId: z.string().optional(),
+	/** `folder:<id>`, `inbox` (needs markRead or star), `spam`, `trash` or `forward`. */
 	destination: z.string().min(1).optional(),
 	forwardTo: z.string().trim().email().optional(),
 	keepCopy: z.boolean().optional(),
+	/** Further conditions; all of them must match as well as the first one above. */
+	conditions: z.array(z.object({
+		field: z.enum(RULE_FIELDS),
+		operator: z.enum(RULE_OPERATORS),
+		value: z.string().trim().min(1).max(500),
+	})).max(MAX_EXTRA_CONDITIONS).default([]),
+	markRead: z.boolean().default(false),
+	star: z.boolean().default(false),
 	priority: z.number().int().default(0),
 });
 

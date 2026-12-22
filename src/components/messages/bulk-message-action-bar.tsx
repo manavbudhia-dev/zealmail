@@ -50,7 +50,7 @@ export function BulkMessageActionBar({
 		>
 			<div className="min-w-0 overflow-x-auto">
 				<BulkMessageToolbar
-					selectedCount={selectedMessages.length}
+					selectedMessages={selectedMessages}
 					hasUnreadSelection={hasUnreadSelection}
 					onAction={runAction}
 					onClearSelection={onClearSelection}

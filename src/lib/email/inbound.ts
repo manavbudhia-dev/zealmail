@@ -208,7 +208,8 @@ export async function processInboundMessage(
 			rawR2Key: payload.rawR2Key,
 			status,
 			// The From header is forgeable, so mail "from yourself" is not treated as already read.
-			read: false,
+			read: status === "received" && destination.markRead,
+			starred: status === "received" && destination.star,
 			threadId,
 			inReplyTo: parsed.inReplyTo,
 			references: parsed.references.length ? parsed.references.join(" ") : null,
