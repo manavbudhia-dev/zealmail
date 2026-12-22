@@ -17,7 +17,7 @@ async function moveMessages(payload: { messageIds: string[]; action: BulkMessage
 	window.dispatchEvent(new Event("mailflare:messages-changed"));
 }
 
-export function moveMessagesToSystemFolder(messageIds: string[], action: "archive" | "spam" | "trash") {
+export function moveMessagesToSystemFolder(messageIds: string[], action: "inbox" | "archive" | "spam" | "trash") {
 	return moveMessages({ messageIds, action });
 }
 

@@ -72,6 +72,8 @@ Threading: `resolveThreadId` in `src/lib/email/threading.ts` files an inbound or
 - **`domain`** — evaluated by `resolveInboundAddress` (`src/lib/email/routing.ts`) *while resolving the address*, in three phases: `reject` rules first (so a sender can be blocked even when the recipient is a real mailbox), then exact mailbox and alias lookup, then `forward`/`store` catch-all fallbacks. Ordered by descending `priority`, then oldest first. This phase split is what stops a `*` catch-all from shadowing real mailboxes — preserve it.
 - **`mailbox`** — evaluated by `resolveInboxRuleDestination` *after* delivery, to pick a folder or move to spam/trash.
 
+A mailbox rule's first condition lives on `routing_rules`; further conditions (AND), `mark_read` and `star` live in `routing_rule_options` (migration 0091 / pg+mysql 0015), and tab folders in `folder_tabs`. They are separate tables so mail delivery keeps working before the migration: readers tolerate their absence, writers answer 503. Unreadable conditions make a rule match nothing. `POST /api/routing-rules/[id]/apply` runs a rule over existing inbox mail one page per request.
+
 Both queries filter on `scope`, so any new rule must set it explicitly. `forward` and `reject` are actioned in `worker.ts`, never in the queue consumer.
 
 ### Webhook retries ride the outbound queue

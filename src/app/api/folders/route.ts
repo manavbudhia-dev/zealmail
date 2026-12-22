@@ -6,7 +6,7 @@ import { requireUser } from "@/lib/auth/cookies";
 import { getEnv } from "@/lib/cloudflare";
 import { newId } from "@/lib/ids";
 import { folderSchema } from "@/lib/validators";
-import { getMailboxFolderAccess, listFoldersForMailbox } from "./utils";
+import { getFolderTabsError, getMailboxFolderAccess, listFoldersForMailbox, setFolderTab } from "./utils";
 
 export async function GET(request: Request) {
 	const env = getEnv();
@@ -51,6 +51,10 @@ export async function POST(request: Request) {
 		return NextResponse.json({ error: "Folder already exists" }, { status: 409 });
 	}
 
+	const { showAsTab } = parsed.data;
+	const tabsError = showAsTab ? await getFolderTabsError(db) : null;
+	if (tabsError) return NextResponse.json({ error: tabsError }, { status: 503 });
+
 	const id = newId("fld");
 	await db.insert(folders).values({
 		id,
@@ -60,5 +64,7 @@ export async function POST(request: Request) {
 		color: parsed.data.color,
 	});
 
-	return NextResponse.json({ id, mailboxId: parsed.data.mailboxId, name, color: parsed.data.color });
+	if (showAsTab) await setFolderTab(db, id, true);
+
+	return NextResponse.json({ id, mailboxId: parsed.data.mailboxId, name, color: parsed.data.color, showAsTab });
 }

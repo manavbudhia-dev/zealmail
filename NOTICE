@@ -15,5 +15,10 @@ Changes made in this version (2026-11-15):
 - Removed the self-update workflow that would replace this code with upstream.
 - Updated the license-gate tests to match.
 
+Changes made in this version (2026-12-21):
+- Added mailbox filters with several conditions, "mark as read" and "star"
+  actions, and applying a filter to mail already in the inbox.
+- Added inbox tabs, and renaming and deleting folders.
+
 The Cloudflare Worker is still named "mailflare" because its bindings,
 Email Routing rules and service self-reference depend on that name.

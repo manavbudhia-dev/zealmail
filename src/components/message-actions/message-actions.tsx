@@ -4,13 +4,14 @@ import { createElement, Fragment, useCallback, useLayoutEffect, useMemo, useRef,
 import { confirmDestructive } from "@/components/ui/confirm-dialog";
 import type { ReactNode } from "react";
 import { useRouter } from "next/navigation";
-import { Archive, ArchiveRestore, Ban, BellOff, Clock, FileCode2, Forward, Mail, MailOpen, MoreVertical, Note, Reply, ReplyAll, ShieldAlert, ShieldCheck, Trash2 } from "@/components/icons";
+import { Archive, ArchiveRestore, Ban, BellOff, Clock, FileCode2, Forward, ListFilter, Mail, MailOpen, MoreVertical, Note, Reply, ReplyAll, ShieldAlert, ShieldCheck, Trash2 } from "@/components/icons";
 import { useLanguage } from "@/components/language-provider";
 import { useCompose } from "@/components/compose/compose-context";
 import { MessageSourceDialog } from "@/components/messages/message-source-dialog";
 import { useMessageListVisibility } from "@/components/messages/message-list-visibility";
 import { useAutoAdvance } from "@/components/messages/message-detail-navigation";
 import { useConversationNotes } from "@/components/messages/conversation-notes-context";
+import { FilterDialog } from "@/components/mail-filters/filter-dialog";
 import { MessageSnoozeDialog } from "./message-snooze-dialog";
 import { requestUnsubscribe } from "@/components/messages/unsubscribe-button-utils";
 import { MessageActionMenu, MessageActionMenuItem, MessageActionMenuLabel, MessageActionMenuSeparator } from "./action-menu";
@@ -69,6 +70,7 @@ export function MessageActions({
 	const actionsRef = useRef<HTMLDivElement>(null);
 	const [sourceOpen, setSourceOpen] = useState(false);
 	const [snoozeOpen, setSnoozeOpen] = useState(false);
+	const [filterOpen, setFilterOpen] = useState(false);
 
 	const runAction = useCallback(async (action: BulkMessageAction) => {
 		setPendingAction(action);
@@ -464,6 +466,11 @@ export function MessageActions({
 							{t("common.snooze")}
 						</MessageActionMenuItem>
 					)}
+					{direction === "inbound" && mailboxId && (
+						<MessageActionMenuItem icon={<ListFilter size={iconSize} />} onSelect={() => setFilterOpen(true)}>
+							{t("rules.filterLikeThis")}
+						</MessageActionMenuItem>
+					)}
 					{direction === "inbound" && (
 						<>
 							<MessageActionMenuItem
@@ -506,6 +513,7 @@ export function MessageActions({
 			</div>
 
 			<MessageSourceDialog messageId={messageId} open={sourceOpen} onOpenChange={setSourceOpen} />
+			{mailboxId && <FilterDialog open={filterOpen} onOpenChange={setFilterOpen} mailboxId={mailboxId} senderAddress={senderAddress} />}
 			<MessageSnoozeDialog messageId={messageId} open={snoozeOpen} onOpenChange={setSnoozeOpen} />
 		</div>
 	);

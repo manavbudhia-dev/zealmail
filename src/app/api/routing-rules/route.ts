@@ -2,12 +2,13 @@ import { NextResponse } from "next/server";
 import { and, eq } from "drizzle-orm";
 import { getEnv } from "@/lib/cloudflare";
 import { getDb } from "@/db";
-import { routingRules } from "@/db/schema";
+import { routingRuleOptions, routingRules } from "@/db/schema";
 import { requireUser } from "@/lib/auth/cookies";
 import { newId } from "@/lib/ids";
 import { getMailboxAccessLevel } from "@/lib/mailboxes/access";
 import { routingRuleSchema } from "@/lib/validators";
-import { resolveRuleTarget } from "./utils";
+import { loadMailboxRuleOptions } from "@/lib/email/rule-options";
+import { checkRuleOptionsAvailable, getRuleOptions, resolveRuleTarget, toRuleOptionsRow } from "./utils";
 
 export async function GET(request: Request) {
 	const env = getEnv();
@@ -28,7 +29,13 @@ export async function GET(request: Request) {
 		.select()
 		.from(routingRules)
 		.where(and(eq(routingRules.mailboxId, mailboxId), eq(routingRules.scope, "mailbox")));
-	return NextResponse.json({ rules: rows });
+	const options = rows.length ? await loadMailboxRuleOptions(db, mailboxId) : new Map();
+	return NextResponse.json({
+		rules: rows.map((row) => {
+			const extra = options.get(row.id);
+			return { ...row, conditions: extra?.conditions ?? [], markRead: extra?.markRead ?? false, star: extra?.star ?? false };
+		}),
+	});
 }
 
 export async function POST(request: Request) {
@@ -51,8 +58,12 @@ export async function POST(request: Request) {
 		return NextResponse.json({ error: target.error }, { status: target.status });
 	}
 
+	const options = getRuleOptions(target.action, parsed.data);
+	const unavailable = options && await checkRuleOptionsAvailable(db);
+	if (unavailable) return NextResponse.json({ error: unavailable.error }, { status: unavailable.status });
+
 	const id = newId("rule");
-	await db.insert(routingRules).values({
+	const insertRule = db.insert(routingRules).values({
 		id,
 		userId: user.id,
 		domainId: mailbox.domainId,
@@ -68,6 +79,9 @@ export async function POST(request: Request) {
 		keepCopy: target.keepCopy,
 		priority: parsed.data.priority,
 	});
+	// Together, so a rule can never be live without the conditions that narrow it.
+	if (options) await db.batch([insertRule, db.insert(routingRuleOptions).values(toRuleOptionsRow(id, options))]);
+	else await insertRule;
 
 	return NextResponse.json({ id, ...parsed.data });
 }

@@ -1,11 +1,9 @@
 "use client";
 
-import type { FormEvent } from "react";
 import { useLanguage } from "./language-provider";
-import { folderColorKeys } from "@/lib/folders/color-keys";
 import type { TranslationKey } from "@/lib/i18n/types";
-import { useEffect, useState, useSyncExternalStore } from "react";
-import { usePathname } from "next/navigation";
+import { useState, useSyncExternalStore } from "react";
+import { usePathname, useRouter } from "next/navigation";
 import {
   Archive,
   Activity,
@@ -21,28 +19,12 @@ import {
   Trash2,
 } from "@/components/icons";
 import { useSelectedMailbox } from "@/components/mailbox-provider";
-import { Button } from "@/components/ui/button";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogHeader,
-  DialogTitle,
-  DialogTrigger,
-} from "@/components/ui/dialog";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
+import { FolderDialog } from "@/components/folders/folder-dialog";
+import { FolderOptionsMenu } from "@/components/folders/folder-options-menu";
+import { useMailboxFolders } from "@/components/messages/use-mailbox-folders";
 import { useMessageCounts } from "@/hooks/use-message-counts";
-import { AUTH_SESSION_CHANGED_EVENT, authFetch } from "@/lib/auth/client";
-import { getMailboxFolders, invalidateFolderCache } from "@/lib/folders/client";
-import {
-  DEFAULT_FOLDER_COLOR,
-  FOLDER_COLOR_OPTIONS,
-} from "@/lib/folders/colors";
-import type { FolderColor } from "@/lib/folders/types";
 import { NavItem } from "./components-nav";
 import type { NavLink } from "./components-nav-types";
-import type { CustomFolder } from "./dashboard-nav-types";
 import {
   getFolderNavCount,
   moveMessagesToCustomFolder,
@@ -106,6 +88,7 @@ export function DashboardNav({ className }: { className?: string }) {
   const { t } = useLanguage();
   const { minimal, mobile } = useSidebar();
   const pathname = usePathname();
+  const router = useRouter();
   // Storage is read after hydration so the server and first client render agree.
   const hydrated = useSyncExternalStore(subscribeNothing, hydratedOnClient, hydratedOnServer);
   const [moreOpenChoice, setMoreOpen] = useState<boolean | null>(null);
@@ -115,16 +98,7 @@ export function DashboardNav({ className }: { className?: string }) {
   const [foldersSectionOpen, toggleFoldersSection] = useSectionOpen("mailflare:nav:folders-section-open");
   const { selectedMailbox, isLoading } = useSelectedMailbox();
   const { counts } = useMessageCounts(selectedMailbox?.id, !isLoading);
-  const [folders, setFolders] = useState<CustomFolder[]>([]);
-  const [foldersMailboxId, setFoldersMailboxId] = useState(selectedMailbox?.id);
-  if (foldersMailboxId !== selectedMailbox?.id) {
-    setFoldersMailboxId(selectedMailbox?.id);
-    if (!selectedMailbox?.id) setFolders([]);
-  }
-  const [newFolderName, setNewFolderName] = useState("");
-  const [newFolderColor, setNewFolderColor] =
-    useState<FolderColor>(DEFAULT_FOLDER_COLOR);
-  const [addingFolder, setAddingFolder] = useState(false);
+  const folders = useMailboxFolders(selectedMailbox?.id);
   const [folderDialogOpen, setFolderDialogOpen] = useState(false);
   const linksWithCounts: NavLink[] = links.filter((link) => link.href !== "/scheduled" || counts.folders.scheduled.total > 0).map(({ labelKey, ...rest }): NavLink => {
     const link = { ...rest, label: t(labelKey) };
@@ -173,12 +147,6 @@ export function DashboardNav({ className }: { className?: string }) {
     return link;
   });
 
-  useEffect(() => {
-    const reset = () => setFolders([]);
-    window.addEventListener(AUTH_SESSION_CHANGED_EVENT, reset);
-    return () => window.removeEventListener(AUTH_SESSION_CHANGED_EVENT, reset);
-  }, []);
-
   function toggleMore() {
     writeStorage(MORE_OPEN_KEY, !moreOpen);
     setMoreOpen(!moreOpen);
@@ -196,52 +164,6 @@ export function DashboardNav({ className }: { className?: string }) {
   // The icon rail has no room for text toggles. When collapsed, the page you are on stays listed on its own.
   const showAllMoreLinks = minimal || moreOpen;
   const foldersOverflow = !minimal && folders.length > MAX_VISIBLE_FOLDERS;
-
-  useEffect(() => {
-    if (!selectedMailbox?.id) return;
-
-    let cancelled = false;
-    getMailboxFolders<{ folders?: CustomFolder[] }>(selectedMailbox.id)
-      .then((data) => {
-        if (!cancelled) setFolders(data.folders ?? []);
-      })
-      .catch(() => {
-        if (!cancelled) setFolders([]);
-      });
-
-    return () => {
-      cancelled = true;
-    };
-  }, [selectedMailbox?.id]);
-
-  async function createFolder(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    if (!selectedMailbox?.id || !newFolderName.trim()) return;
-
-    setAddingFolder(true);
-    try {
-      const response = await authFetch("/api/folders", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          mailboxId: selectedMailbox.id,
-          name: newFolderName,
-          color: newFolderColor,
-        }),
-      });
-      if (!response.ok) return;
-      const folder = (await response.json()) as CustomFolder;
-      invalidateFolderCache();
-      setFolders((items) =>
-        [...items, folder].sort((a, b) => a.name.localeCompare(b.name)),
-      );
-      setNewFolderName("");
-      setNewFolderColor(DEFAULT_FOLDER_COLOR);
-      setFolderDialogOpen(false);
-    } finally {
-      setAddingFolder(false);
-    }
-  }
 
   return (
     <SidebarScaffold className={className} header={mobile ? <SidebarHeader href="/inbox" /> : undefined} footer={<SidebarFooter />}>
@@ -266,69 +188,17 @@ export function DashboardNav({ className }: { className?: string }) {
       {!minimal && (
         <NavSectionHeader variant="title" label={t("navigation.folders")} open={foldersSectionOpen} onToggle={toggleFoldersSection}>
           {selectedMailbox && (
-            <Dialog open={folderDialogOpen} onOpenChange={setFolderDialogOpen}>
-              <DialogTrigger asChild>
-                <button
-                  type="button"
-                  className="flex h-9 w-9 items-center justify-center rounded-full text-[#444746] hover:bg-[#e3e5e8]"
-                  aria-label={t("navigation.createFolder")}
-                >
-                  <Plus className="h-5 w-5" strokeWidth={1.75} />
-                </button>
-              </DialogTrigger>
-              <DialogContent>
-                <DialogHeader>
-                  <DialogTitle>{t("navigation.createFolder")}</DialogTitle>
-                  <DialogDescription>
-                    {t("navigation.folderDescription")}
-                  </DialogDescription>
-                </DialogHeader>
-                <form onSubmit={createFolder} className="space-y-4">
-                  <div className="space-y-2">
-                    <Label htmlFor="folderName">{t("navigation.folderName")}</Label>
-                    <Input
-                      id="folderName"
-                      value={newFolderName}
-                      onChange={(event) => setNewFolderName(event.target.value)}
-                      placeholder={t("navigation.folderExample")}
-                      autoFocus
-                    />
-                  </div>
-                  <div className="space-y-2">
-                    <Label>{t("navigation.color")}</Label>
-                    <div
-                      className="flex flex-wrap gap-2"
-                      role="radiogroup"
-                      aria-label={t("navigation.folderColor")}
-                    >
-                      {FOLDER_COLOR_OPTIONS.map((option) => (
-                        <button
-                          key={option.value}
-                          type="button"
-                          role="radio"
-                          aria-checked={newFolderColor === option.value}
-                          aria-label={t(folderColorKeys[option.value])}
-                          title={t(folderColorKeys[option.value])}
-                          onClick={() => setNewFolderColor(option.value)}
-                          className={`h-8 w-8 rounded-full border-2 transition-transform hover:scale-110 ${
-                            newFolderColor === option.value
-                              ? "border-neutral-900 ring-2 ring-neutral-300 ring-offset-2"
-                              : "border-transparent"
-                          }`}
-                          style={{ backgroundColor: option.value }}
-                        />
-                      ))}
-                    </div>
-                  </div>
-                  <Button
-                    type="submit"
-                    disabled={addingFolder || !newFolderName.trim()}
-                  >
-                    {addingFolder ? t("navigation.creating") : t("navigation.createFolder")}
-                  </Button>
-                </form>
-              </DialogContent>
-            </Dialog>
+            <>
+              <button
+                type="button"
+                className="flex h-9 w-9 items-center justify-center rounded-full text-[#444746] hover:bg-[#e3e5e8]"
+                aria-label={t("navigation.createFolder")}
+                onClick={() => setFolderDialogOpen(true)}
+              >
+                <Plus className="h-5 w-5" strokeWidth={1.75} />
+              </button>
+              <FolderDialog open={folderDialogOpen} onOpenChange={setFolderDialogOpen} mailboxId={selectedMailbox.id} />
+            </>
           )}
         </NavSectionHeader>
       )}
@@ -352,19 +222,32 @@ export function DashboardNav({ className }: { className?: string }) {
           items: folders.map((folder) => ({
             id: folder.id,
             node: (
-              <NavItem
-                wrap
-                link={{
-                  href: `/folders/${folder.id}`,
-                  label: folder.name,
-                  icon: MaterialLabel,
-                  preloadMessages: true,
-                  iconColor: folder.color,
-                  count: counts.customFolders[folder.id]?.unread,
-                  onMessageDrop: (messageIds: string[]) =>
-                    void moveMessagesToCustomFolder(messageIds, folder.id),
-                }}
-              />
+              <div className="group/folder flex items-start">
+                <div className="min-w-0 flex-1">
+                  <NavItem
+                    wrap
+                    link={{
+                      href: `/folders/${folder.id}`,
+                      label: folder.name,
+                      icon: MaterialLabel,
+                      preloadMessages: true,
+                      iconColor: folder.color,
+                      count: counts.customFolders[folder.id]?.unread,
+                      onMessageDrop: (messageIds: string[]) =>
+                        void moveMessagesToCustomFolder(messageIds, folder.id),
+                    }}
+                  />
+                </div>
+                {!minimal && selectedMailbox && (
+                  <FolderOptionsMenu
+                    folder={folder}
+                    mailboxId={selectedMailbox.id}
+                    onDeleted={() => {
+                      if (isActiveHref(`/folders/${folder.id}`)) router.push("/inbox");
+                    }}
+                  />
+                )}
+              </div>
             ),
           })),
         }]}

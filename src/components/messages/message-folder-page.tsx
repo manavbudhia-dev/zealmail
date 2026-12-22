@@ -20,6 +20,7 @@ import type { BulkMessageAction } from "@/app/api/messages/bulk/types";
 import type { Message } from "@/hooks/types";
 import { setMessageDragData } from "@/lib/messages/drag-utils";
 import { BulkMessageToolbar } from "./bulk-message-toolbar";
+import { InboxTabs } from "./inbox-tabs";
 import { useMessageListState } from "./message-list-state";
 import { SwipeableRow } from "./swipeable-row";
 import { MessageListRowActions } from "./message-list-row-actions";
@@ -31,7 +32,7 @@ import { MessageTicks } from "./message-open-status";
 import { MessageNotesPopover, NoteBadge } from "./message-notes-popover";
 import { MoreActionsMenu, SelectionMenu } from "./message-list-toolbar-menus";
 import { MaterialRefresh } from "@/components/material-icons";
-import type { MessageFolderPageProps, MessageListRowProps, RowMessageAction } from "./types";
+import type { MessageFolderPageProps, MessageListRowProps, RowMessageAction, SelectedMessage } from "./types";
 import {
 	formatMessageListTimestamp,
 	getPageRange,
@@ -63,6 +64,11 @@ const pageSize = 25;
 
 function getRowMessageIds(message: Message): string[] {
 	return message.threadMessageIds ?? [message.id];
+}
+
+/** Sent mail has no sender worth filtering on. */
+function getSelectionSender(message: Message): string | undefined {
+	return message.direction === "inbound" ? message.fromAddr : undefined;
 }
 
 let todayCacheZone = "";
@@ -377,7 +383,7 @@ export function MessageFolderPage({
 	const usesSharedListState = listState !== null;
 	const [internalOffset, setInternalOffset] = useState(0);
 	const [internalSelectedMessages, setInternalSelectedMessages] = useState<
-		Array<{ id: string; read: boolean }>
+		SelectedMessage[]
 	>([]);
 	const [internalUnreadOnly, setInternalUnreadOnly] = useState(false);
 	const [pendingBulkAction, setPendingBulkAction] = useState(false);
@@ -493,7 +499,7 @@ export function MessageFolderPage({
 		setSelectedMessages((current) => {
 			if (!selected) return current.filter((item) => item.id !== messageId);
 			if (current.some((item) => item.id === messageId)) return current;
-			return [...current, { id: message.id, read: message.read && !(message.threadUnread ?? 0) }];
+			return [...current, { id: message.id, read: message.read && !(message.threadUnread ?? 0), senderAddress: getSelectionSender(message) }];
 		});
 	}, [messages, setSelectedMessages]);
 
@@ -514,7 +520,7 @@ export function MessageFolderPage({
 
 			const next = new Map(current.map((message) => [message.id, message]));
 			for (const message of messages) {
-				next.set(message.id, { id: message.id, read: message.read && !(message.threadUnread ?? 0) });
+				next.set(message.id, { id: message.id, read: message.read && !(message.threadUnread ?? 0), senderAddress: getSelectionSender(message) });
 			}
 			return Array.from(next.values());
 		});
@@ -591,7 +597,7 @@ export function MessageFolderPage({
 	}
 
 	function selectWhere(predicate: (message: Message) => boolean) {
-		setSelectedMessages(messages.filter(predicate).map((message) => ({ id: message.id, read: message.read && !(message.threadUnread ?? 0) })));
+		setSelectedMessages(messages.filter(predicate).map((message) => ({ id: message.id, read: message.read && !(message.threadUnread ?? 0), senderAddress: getSelectionSender(message) })));
 	}
 
 	function refreshList() {
@@ -628,7 +634,7 @@ export function MessageFolderPage({
 					)}
 					{selectedIds.length > 0 && !compact ? (
 						<BulkMessageToolbar
-							selectedCount={selectedIds.length}
+							selectedMessages={selectedMessages}
 							hasUnreadSelection={hasUnreadSelection}
 							onAction={runSelectedActionReportingErrors}
 							onClearSelection={() => setSelectedMessages([])}
@@ -715,6 +721,10 @@ export function MessageFolderPage({
 					</div>
 				)}
 			</div>
+
+			{config.folder === "inbox" && selectedMailbox && (
+				<InboxTabs mailboxId={selectedMailbox.id} folderId={config.folderId} counts={counts} compact={compact || isMobile} />
+			)}
 
 			{actionError && (
 				<p role="alert" className="shrink-0 border-b border-red-100 bg-red-50 px-6 py-2 text-sm font-medium text-red-700">

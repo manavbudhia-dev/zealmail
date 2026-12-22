@@ -244,6 +244,15 @@ export const folders = sqliteTable(
 	],
 );
 
+/**
+ * Folders shown as tabs above the inbox. A separate table, so mail keeps being
+ * filed and listed on a database that has not applied the migration yet.
+ */
+export const folderTabs = sqliteTable("folder_tabs", {
+	folderId: text("folder_id").primaryKey().references(() => folders.id, { onDelete: "cascade" }),
+	createdAt: timestamp("created_at").notNull().$defaultFn(() => new Date()),
+});
+
 export const jmapMailboxRevisions = sqliteTable("jmap_mailbox_revisions", {
 	mailboxId: text("mailbox_id").primaryKey(),
 	revision: integer("revision").notNull().default(0),
@@ -810,6 +819,17 @@ export const routingRules = sqliteTable(
 		index("routing_rules_folder_idx").on(t.folderId),
 	],
 );
+
+/**
+ * What a mailbox filter has beyond its first condition: more conditions (JSON,
+ * all must match) and what to do besides filing. Rules without a row have none.
+ */
+export const routingRuleOptions = sqliteTable("routing_rule_options", {
+	ruleId: text("rule_id").primaryKey().references(() => routingRules.id, { onDelete: "cascade" }),
+	conditions: text("conditions").notNull(),
+	markRead: bool("mark_read").notNull().default(false),
+	star: bool("star").notNull().default(false),
+});
 
 export const webhooks = sqliteTable("webhooks", {
 	id: text("id").primaryKey(),

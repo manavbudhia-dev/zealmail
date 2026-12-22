@@ -1,10 +1,14 @@
 "use client";
 
-import { Archive, ArchiveRestore, ChevronDown, Folder, FolderInput, Inbox, Mail, MailOpen, MoreVertical, ShieldAlert, ShieldCheck, Trash2, Undo2, X } from "@/components/icons";
+import { useState } from "react";
+import { Archive, ArchiveRestore, ChevronDown, Folder, FolderInput, FolderPlus, Inbox, ListFilter, Mail, MailOpen, MoreVertical, ShieldAlert, ShieldCheck, Trash2, Undo2, X } from "@/components/icons";
 import * as DropdownMenu from "@radix-ui/react-dropdown-menu";
 import { useLanguage } from "@/components/language-provider";
 import { Button } from "@/components/ui/button";
 import { useSelectedMailbox } from "@/components/mailbox-provider";
+import { FolderDialog } from "@/components/folders/folder-dialog";
+import { FilterDialog } from "@/components/mail-filters/filter-dialog";
+import { normalizeEmailAddress } from "@/lib/email/address";
 import { useMailboxFolders } from "./use-mailbox-folders";
 import { Tooltip } from "@/components/ui/tooltip";
 import { supportsPermanentDelete } from "@/lib/messages/permanent-delete-utils";
@@ -16,7 +20,7 @@ const menuLabelClass = "mt-1 px-3 pb-1 pt-2 text-sm font-medium text-neutral-500
 const menuContentClass = "z-[130] max-h-[min(24rem,var(--radix-dropdown-menu-content-available-height))] w-54 overflow-y-auto rounded-xl border border-neutral-200 bg-white p-2 shadow-lg";
 
 export function BulkMessageToolbar({
-	selectedCount,
+	selectedMessages,
 	hasUnreadSelection,
 	hideSelectedCount = false,
 	onAction,
@@ -45,11 +49,16 @@ export function BulkMessageToolbar({
 	].filter((option) => !option.hidden);
 	const { selectedMailbox } = useSelectedMailbox();
 	const folders = useMailboxFolders(selectedMailbox?.id);
+	const [creatingFolder, setCreatingFolder] = useState(false);
+	const [creatingFilter, setCreatingFilter] = useState(false);
+	// A filter's conditions must all match, so only one common sender can prefill it.
+	const senders = new Set(selectedMessages.map((message) => normalizeEmailAddress(message.senderAddress ?? "")));
+	const commonSender = senders.size === 1 ? [...senders][0] : undefined;
 	return (
 		<div className="flex min-w-0 items-center gap-2 text-neutral-600 w-full">
 			{!hideSelectedCount && (
 				<span className="mr-2 text-sm font-medium text-neutral-800">
-					{t("common.selectedCount", { count: selectedCount })}
+					{t("common.selectedCount", { count: selectedMessages.length })}
 				</span>
 			)}
 			<span className="flex-1 md:hidden" />
@@ -114,6 +123,13 @@ export function BulkMessageToolbar({
 								))}
 							</>
 						)}
+						{selectedMailbox && (
+							<>
+								<DropdownMenu.Separator className="my-1 h-px bg-neutral-100" />
+								<DropdownMenu.Item className={menuItemClass} onSelect={() => setCreatingFolder(true)}><FolderPlus className="h-4 w-4" />{t("navigation.newFolderOption")}</DropdownMenu.Item>
+								<DropdownMenu.Item className={menuItemClass} onSelect={() => setCreatingFilter(true)}><ListFilter className="h-4 w-4" />{t("rules.filterLikeThis")}</DropdownMenu.Item>
+							</>
+						)}
 					</DropdownMenu.Content>
 				</DropdownMenu.Portal>
 			</DropdownMenu.Root>
@@ -129,17 +145,36 @@ export function BulkMessageToolbar({
 					</Button>
 				</DropdownMenu.Trigger>
 				<DropdownMenu.Portal>
-					<DropdownMenu.Content align="end" sideOffset={4} className="z-[130] min-w-44 rounded-xl border border-neutral-200 bg-white p-1 shadow-xl md:hidden">
+					<DropdownMenu.Content align="end" sideOffset={4} className="z-[130] max-h-[var(--radix-dropdown-menu-content-available-height)] min-w-44 max-w-64 overflow-y-auto rounded-xl border border-neutral-200 bg-white p-1 shadow-xl md:hidden">
 						<DropdownMenu.Item className={menuItemClass} onSelect={() => onAction(archive.action as BulkMessageAction)}><archive.Icon className="h-4 w-4" />{archive.label}</DropdownMenu.Item>
 						<DropdownMenu.Item className={menuItemClass} onSelect={() => onAction(spam.action as BulkMessageAction)}><spam.Icon className="h-4 w-4" />{spam.label}</DropdownMenu.Item>
 						{canDeleteForever && (
 							<DropdownMenu.Item className={`${menuItemClass} text-red-600`} onSelect={() => onAction("delete")}><Trash2 className="h-4 w-4" />{t("common.deleteForever")}</DropdownMenu.Item>
+						)}
+						{selectedMailbox && (
+							<>
+								<DropdownMenu.Separator className="my-1 h-px bg-neutral-100" />
+								{folders.map((item) => (
+									<DropdownMenu.Item key={item.id} className={menuItemClass} onSelect={() => onAction("folder", item.id)}>
+										<Folder className="h-4 w-4 shrink-0" style={{ color: item.color }} />
+										<span className="truncate">{item.name}</span>
+									</DropdownMenu.Item>
+								))}
+								<DropdownMenu.Item className={menuItemClass} onSelect={() => setCreatingFolder(true)}><FolderPlus className="h-4 w-4" />{t("navigation.newFolderOption")}</DropdownMenu.Item>
+								<DropdownMenu.Item className={menuItemClass} onSelect={() => setCreatingFilter(true)}><ListFilter className="h-4 w-4" />{t("rules.filterLikeThis")}</DropdownMenu.Item>
+							</>
 						)}
 						<DropdownMenu.Separator className="my-1 h-px bg-neutral-100" />
 						<DropdownMenu.Item className={menuItemClass} onSelect={onClearSelection}><X className="h-4 w-4" />{t("common.clearSelection")}</DropdownMenu.Item>
 					</DropdownMenu.Content>
 				</DropdownMenu.Portal>
 			</DropdownMenu.Root>
+			{selectedMailbox && (
+				<>
+					<FolderDialog open={creatingFolder} onOpenChange={setCreatingFolder} mailboxId={selectedMailbox.id} onSaved={(created) => onAction("folder", created.id)} />
+					<FilterDialog open={creatingFilter} onOpenChange={setCreatingFilter} mailboxId={selectedMailbox.id} senderAddress={commonSender} />
+				</>
+			)}
 		</div>
 	);
 }

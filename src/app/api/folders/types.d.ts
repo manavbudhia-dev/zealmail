@@ -6,3 +6,7 @@ export type FolderListItem = {
 	color: string;
 	createdAt: Date;
 };
+
+export type FolderRouteParams = {
+	params: Promise<{ id: string }>;
+};

@@ -1,12 +1,13 @@
 import { eq } from "drizzle-orm";
 import { NextResponse } from "next/server";
 import { getDb } from "@/db";
-import { routingRules } from "@/db/schema";
+import { routingRuleOptions, routingRules } from "@/db/schema";
 import { requireUser } from "@/lib/auth/cookies";
 import { getEnv } from "@/lib/cloudflare";
+import { loadMailboxRuleOptions } from "@/lib/email/rule-options";
 import { getMailboxAccessLevel } from "@/lib/mailboxes/access";
 import { routingRuleSchema } from "@/lib/validators";
-import { resolveRuleTarget } from "../utils";
+import { checkRuleOptionsAvailable, getRuleOptions, resolveRuleTarget, toRuleOptionsRow } from "../utils";
 import type { RoutingRuleRouteParams } from "./types";
 
 export async function PATCH(request: Request, { params }: RoutingRuleRouteParams) {
@@ -33,7 +34,11 @@ export async function PATCH(request: Request, { params }: RoutingRuleRouteParams
 		return NextResponse.json({ error: target.error }, { status: target.status });
 	}
 
-	await db
+	const options = getRuleOptions(target.action, parsed.data);
+	const unavailable = options && await checkRuleOptionsAvailable(db);
+	if (unavailable) return NextResponse.json({ error: unavailable.error }, { status: unavailable.status });
+
+	const updateRule = db
 		.update(routingRules)
 		.set({
 			pattern: parsed.data.matchValue.trim(),
@@ -47,6 +52,10 @@ export async function PATCH(request: Request, { params }: RoutingRuleRouteParams
 			priority: parsed.data.priority,
 		})
 		.where(eq(routingRules.id, id));
+	const clearOptions = db.delete(routingRuleOptions).where(eq(routingRuleOptions.ruleId, id));
+	if (options) await db.batch([updateRule, clearOptions, db.insert(routingRuleOptions).values(toRuleOptionsRow(id, options))]);
+	else if ((await loadMailboxRuleOptions(db, rule.mailboxId)).has(id)) await db.batch([updateRule, clearOptions]);
+	else await updateRule;
 
 	return NextResponse.json({ ok: true });
 }
