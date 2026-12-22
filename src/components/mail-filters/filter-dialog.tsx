@@ -28,7 +28,7 @@ export function FilterDialog({ open, onOpenChange, ...form }: FilterDialogProps)
 	const { t } = useLanguage();
 	return (
 		<Dialog open={open} onOpenChange={onOpenChange}>
-			<DialogContent className="sm:w-[min(640px,calc(100vw-32px))]">
+			<DialogContent className="max-h-[calc(100vh-4rem)] overflow-y-auto sm:w-[min(640px,calc(100vw-32px))]">
 				<DialogHeader>
 					<DialogTitle>{form.rule ? t("rules.update") : t("rules.new")}</DialogTitle>
 					<DialogDescription>{t("rules.matchAll")}</DialogDescription>
