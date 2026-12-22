@@ -80,6 +80,23 @@ export function applyMailboxSignatureHtml(
 	return `${html}${nextBlock}`;
 }
 
+/**
+ * True when the body holds nothing beyond the mailbox signature. Both sides are
+ * compared as plain text, because the stored signature may be HTML and the editor
+ * rewrites markup. Images have no plain text, so an added one is counted separately.
+ */
+export function isSignatureOnlyHtml(html: string, signature: string | null | undefined): boolean {
+	const signatureHtml = signatureToHtml(signature);
+	return (
+		htmlToPlainText(html).trim() === htmlToPlainText(signatureHtml).trim() &&
+		countImages(html) === countImages(signatureHtml)
+	);
+}
+
+function countImages(html: string): number {
+	return html.match(/<img\b/gi)?.length ?? 0;
+}
+
 const BLOCK_TAGS = new Set(["p", "div", "li", "tr", "h1", "h2", "h3", "h4", "h5", "h6", "pre", "blockquote", "ul", "ol", "table"]);
 
 /**
